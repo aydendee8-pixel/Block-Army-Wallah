@@ -30,7 +30,7 @@ h1,#ctl h4{font-family:Cinzel,Georgia,serif}
 <div id="menu"><h1>Marshal of the blocks</h1>
 <input id="nt" type="hidden" value="4"><label>Army <select id="na"><option value="300">Brigade (300)</option><option value="600" selected>Division (600)</option><option value="1000">Corps (1000)</option></select></label>
 <div>Solo you lead France. Online: France top left, Britain top right, Prussia bottom left, Spain bottom right. Pick Infantry or Cavalry, then tap the map to march. Drag to look around.<br>Towers send 20 recruits a second while you have food. Villages supply food. Right-click to attack; hold Shift to add more targets. Right-click a town for surrender, buying or gifting. Take every castle to win.<br>Tap your dock to buy ships. Tap a ship, then tap the sea to sail, an enemy ship to attack, or a port to land troops.</div>
-<select id="mapk" style="font:inherit"><option value="massive">4 Islands</option><option value="american">4 American Islands (modern)</option></select><button id="list">Ongoing matches</button><div id="matches"></div><button id="go">Begin campaign</button><button id="opt">Settings</button><b>Play online with friends</b><input id="uname" maxlength="16" placeholder="Your username" style="font:inherit"><button id="host">Host a room</button><div style="display:flex;gap:6px"><input id="code" placeholder="Room code" style="flex:1;min-width:0;font:inherit"><button id="join">Join</button></div><div id="lobby"></div><div id="roster"></div></div></div>
+<select id="mapk" style="display:none"><option value="massive">Volcano Islands</option></select><button id="list">Ongoing matches</button><div id="matches"></div><button id="go">Begin campaign</button><button id="opt">Settings</button><b>Play online with friends</b><input id="uname" maxlength="16" placeholder="Your username" style="font:inherit"><button id="host">Host a room</button><div style="display:flex;gap:6px"><input id="code" placeholder="Room code" style="flex:1;min-width:0;font:inherit"><button id="join">Join</button></div><div id="lobby"></div><div id="roster"></div></div></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
@@ -915,7 +915,7 @@ function islands(){isle=new Int16Array(N);let id=0;for(let i=0;i<N;i++)if(map[i]
 const same=(q,x,y)=>isle[q.y*W+q.x]==isle[idx(x,y)];
 function storm(q){const f=flow(pidx(q.x*S,q.y*S));for(const u of U)if(!friend(u.t,q.own)&&Math.hypot(u.x-q.x*S,u.y-q.y*S)<300){u.f=f;u.path=u.slot=null;u.gx=q.x*S;u.gy=q.y*S;u.ox=rnd(-50,50);u.oy=rnd(-50,50)}}
 function votePanel(send){let d=$('vote');if(d)d.remove();d=document.createElement('div');d.id='vote';const v={map:$('mapk').value,k:0},pick=(label,opts,key)=>{const l=document.createElement('label'),x=document.createElement('select');for(const[val,t]of opts)x.add(new Option(t,val));x.value=v[key];x.onchange=()=>{v[key]=x.value;send(v)};l.append(label,x);d.append(l)};
-  pick('Vote for map ',[['massive','4 Islands'],['american','4 American Islands']],'map');pick(' Your kingdom ',[[0,'France'],[1,'Britain'],[2,'Prussia'],[3,'Spain']],'k');$('roster').after(d);send(v);return v}
+  pick('Vote for map ',[['massive','Volcano Islands']],'map');pick(' Your kingdom ',[[0,'France'],[1,'Britain'],[2,'Prussia'],[3,'Spain']],'k');$('roster').after(d);send(v);return v}
 // ---------- navy ----------
 const SHIP=[{n:'Transport ship',cost:100,hp:120,sp:2.3},{n:'Battleship',cost:250,hp:240,sp:1.9}],BUILD=300;
 let yards=[],balls=[],wrecks=[],foam=[],picked=new Set(),shipId=1;
@@ -1335,5 +1335,117 @@ function receive(m){const b=m.u,d=new Uint16Array(b.buffer?b.buffer.slice(b.byte
 const heard=new Set();let fn=0;function follow(){tick++;for(const v of ships){v.x+=(v.tx-v.x)*.2;v.y+=(v.ty-v.y)*.2;turn(v,v.ta,.2)}for(const b of balls)if(b.l>0)b.l--;if(++fn%300==0)controls();crowd.fill(0);for(const u of U){const dx=u.tx-u.x,dy=u.ty-u.y;if(Math.abs(dx)+Math.abs(dy)>.3)u.mv=tick;u.x+=dx*.2;u.y+=dy*.2;crowd[idx(u.x,u.y)]++}fx=fx.filter(f=>--f.l>0)}
 $('host').onclick=host;$('join').onclick=join;
 $('mapk').onchange=()=>{if(demo&&!peer)menuMap()};
+// ---------- volcano, research, air power ----------
+const VR=420,RAMP=Math.PI;let V={},planes=[],airAim='',civ=[];
+const vc=()=>[W*S/2,H*S/2],dist=(a,b)=>{const[x,y]=vc();return Math.hypot(a-x,b-y)};
+const vh=d=>d>=VR?0:d>=200?220*(VR-d)/(VR-200):d>=150?15+205*(d-150)/50:15;
+const hAt0=hAt;hAt=(x,y)=>hAt0(x,y)+(online?0:vh(dist(x,y)));
+const reset=()=>{const[x,y]=vc();V={phase:'calm',open:false,bank:0,got:{},cd:{},rocks:[],crystals:Array.from({length:40},()=>{const a=rnd(0,6.28),r=rnd(15,135);return[x+Math.cos(a)*r,y+Math.sin(a)*r]})};planes=[];airAim='';civ=[]};
+let remaking=false;const paint0=paintLand;paintLand=function(){
+  if(!remaking)reset();
+  if(!online){const far=(x,y)=>dist(x*S,y*S)>VR+40;sites=sites.filter(q=>q.type=='port'||far(q.x,q.y));marks=marks.filter(m=>far(m[1],m[2]));
+    for(let i=0;i<N;i++)if(map[i]!=1&&!far(i%W,i/W|0))map[i]=0}
+  paint0()};
+const at=s=>s*90,has=k=>V.got[k];
+function volTick(){
+  if(online||demo)return;const[cx,cy]=vc();specials=specials.filter(q=>dist(q[0],q[1])>VR+60||!q[0]);
+  if(tick==at(45)){V.phase='boil';say('The sea around the volcano is boiling! Move your ships away')}
+  if(tick==at(75)){V.phase='ash';const n=U.length;U=U.filter(u=>dist(u.x,u.y)>VR);say('The volcano erupts! '+(n-U.length)+' soldiers on it died');sound(3,120,.6);
+    V.rocks=Array.from({length:120},()=>({a:rnd(0,6.28),r:rnd(60,900),h:rnd(200,600),o:rnd(0,1)}))}
+  if(tick==at(95)){V.phase='clear';V.rocks=[];say('The ash has cleared. A path up opens in 30 seconds')}
+  if(tick==at(125)){V.open=true;say('A path up the west side is open. Purple crystals wait inside!');controls()}
+  if(V.phase=='boil'||V.phase=='ash')for(const v of ships)if(dist(v.x,v.y)<820){v.hp-=.25;if(tick%20==0)fx.push({x:v.x+rnd(-15,15),y:v.y+rnd(-15,15),l:30,dead:null,r:6})}
+  const home=sites.filter(q=>q.own==0&&q.type=='castle'&&!q.burnt);
+  for(const u of U){const d=dist(u.x,u.y),a=Math.atan2(u.y-cy,u.x-cx),off=Math.atan2(Math.sin(a-RAMP),Math.cos(a-RAMP));
+    if(d>=VR)u.vin=false;else if(!u.vin){if(V.open&&Math.abs(off)<.3)u.vin=true;else{const n=a-Math.sign(off)*.005;u.x=cx+Math.cos(n)*VR;u.y=cy+Math.sin(n)*VR}}
+    if(u.t||online)continue;
+    if(!u.cry&&d<150){const i=V.crystals.findIndex(c=>Math.hypot(c[0]-u.x,c[1]-u.y)<18);if(i>=0){V.crystals.splice(i,1);u.cry=1}}
+    if(u.cry&&home.some(q=>Math.hypot(q.x*S-u.x,q.y*S-u.y)<90)){u.cry=0;if(!V.bank++){say('Crystals delivered! The crystal research branch is unlocked');controls()}}}
+  if(has('carp')&&tick%900==0){const q=sites.find(q=>q.own==0&&q.burnt);if(q){q.burnt=false;say('Carpenters rebuilt '+q.name)}}
+  if(has('navy'))for(const v of ships)if(!v.t&&v.hp<SHIP[v.k].hp)v.hp+=.1;
+  civs();strikes()}
+function civs(){
+  const towns=sites.filter(q=>q.type=='village'&&!q.burnt);if(!towns.length)return;
+  if(civ.length<30){const q=towns[civ.length%towns.length];civ.push({x:q.x*S,y:q.y*S,hx:q.x*S,hy:q.y*S,own:q,a:rnd(0,6),job:['Farmer','Baker','Smith','Fisher','Doctor','Teacher','Miner','Carpenter'][civ.length%8]})}
+  if(tick%700==0){const c=civ[rnd(0,civ.length)|0];if(c&&!c.crime){c.crime=['Robbery','First degree murder','Manslaughter','Serial killer','Terrorist'][rnd(0,5)|0];c.since=tick;if(has('police'))c.cop={x:c.hx,y:c.hy}}}
+  for(const c of civ){if(tick%90==0)c.a+=rnd(-1,1);const s=c.crime?.45:.15;c.x+=Math.cos(c.a)*s;c.y+=Math.sin(c.a)*s;
+    if(Math.hypot(c.x-c.hx,c.y-c.hy)>110||wet(c.x/50|0,c.y/50|0))c.a=Math.atan2(c.hy-c.y,c.hx-c.x);
+    if(c.cop){const p=c.cop,d=Math.hypot(c.x-p.x,c.y-p.y)||1;p.x+=(c.x-p.x)/d*.55;p.y+=(c.y-p.y)/d*.55;if(d<8){say('Police arrested a suspect: '+c.crime);c.crime=c.cop=null}}
+    else if(c.crime){if(has('police'))c.cop={x:c.hx,y:c.hy};else if(tick-c.since>900){if(c.own.own==0)money[0]=Math.max(0,money[0]-20);c.crime=null}}}}
+// air power
+const hull=(parts)=>new T3.Mesh(merge(parts),new T3.MeshLambertMaterial({vertexColors:true,side:2}));
+function a10(){const g='#6d7368',d='#3d423a';return hull([[BX(60,8,8),g,0,0,0],[BX(14,2,90),g,2,-2,0],[BX(18,9,9),d,-16,8,11],[BX(18,9,9),d,-16,8,-11],[BX(10,2,34),g,-30,0,0],[BX(9,14,2),g,-30,7,17],[BX(9,14,2),g,-30,7,-17],[BX(12,5,6),'#222a33',20,5,0]])}
+function b2(){const s=new T3.Shape();[[40,0],[-18,100],[-30,88],[-14,55],[-34,30],[-22,0],[-34,-30],[-14,-55],[-30,-88],[-18,-100]].forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));
+  const geo=new T3.ExtrudeGeometry(s,{depth:5,bevelEnabled:true,bevelSize:3,bevelThickness:3});geo.rotateX(Math.PI/2);return new T3.Mesh(geo,new T3.MeshLambertMaterial({color:0x2b2e33}))}
+function launchAir(kind,x,y){
+  const wait=(kind=='nuke'?90:45)*(has(kind=='nuke'?'atom':'bomber')?.5:1);V.cd[kind]=tick+at(wait);
+  if(kind=='plague'){planes.push({kind,x,y,t0:tick,m:[]});say('The virus is released');return}
+  planes.push({kind,x,y,t0:tick,m:kind=='nuke'?[b2()]:[a10(),a10(),a10()]});cam.x=x;cam.y=y;say(kind=='nuke'?'B-2 bomber inbound':'A-10s inbound');sound(2,500,.35)}
+const blast=(x,y,r,all)=>{U=U.filter(u=>Math.hypot(u.x-x,u.y-y)>r||(!all&&u.t==0));for(const v of ships)if(v.t&&Math.hypot(v.x-x,v.y-y)<r)v.hp-=all?999:80};
+function strikes(){for(const p of planes){const t=tick-p.t0;
+  if(p.kind=='air'&&t>220&&t<300&&t%10==0){const x=p.x+(t-260)*4;blast(x,p.y,70);fx.push({x,y:p.y,l:40,dead:null,r:6});sound(.2,200,.4)}
+  if(p.kind=='nuke'&&t==360){blast(p.x,p.y,380,true);for(const q of sites)if(Math.hypot(q.x*S-p.x,q.y*S-p.y)<380){q.burnt=true;q.own=-1}sound(4,70,.8)}
+  if(p.kind=='plague'&&t%45==0)blast(p.x+rnd(-200,200),p.y+rnd(-200,200),90);
+  p.done=t>(p.kind=='nuke'?800:p.kind=='air'?500:900)}
+  planes=planes.filter(p=>{if(p.done)p.m.forEach(m=>m.removeFromParent());return!p.done})}
+// drawing
+let vg,sea,lava,gems,glowers,specks,people,flash;
+const inst=(geo,color,n,o={})=>{const m=new T3.InstancedMesh(geo,new T3.MeshBasicMaterial({color,...o}),n);m.frustumCulled=false;m.count=0;vg.add(m);return m};
+const dummy=()=>new T3.Object3D();
+const set=(m,x,y,z,s=1,sy=s)=>{const o=set.o||(set.o=dummy());o.position.set(x,y,z);o.scale.set(s,sy,s);o.updateMatrix();m.setMatrixAt(m.count++,o.matrix)};
+function volBuild(){const[cx,cy]=vc();vg=new T3.Group();world.add(vg);
+  const rings=[0,75,150,175,200,255,310,365,VR],n=64,P=[],C=[],I=[],col=new T3.Color();
+  rings.forEach((r,i)=>{for(let k=0;k<=n;k++){const a=k/n*6.2832,x=cx+Math.cos(a)*r,z=cy+Math.sin(a)*r,path=r>=200&&Math.abs(a-RAMP)<.2;
+    P.push(x,hAt(x,z)+1.5,z);col.set(r<150?'#2a1830':path?'#9b8466':r<=200?'#6e2f1c':(k+i)%3?'#4a3d38':'#57463e');C.push(col.r,col.g,col.b);
+    if(i&&k){const q=i*(n+1)+k,w=q-n-1;I.push(q,w,w-1,q,w-1,q-1)}}});
+  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(P,3));g.setAttribute('color',new T3.Float32BufferAttribute(C,3));g.setIndex(I);g.computeVertexNormals();
+  vg.add(new T3.Mesh(g,new T3.MeshLambertMaterial({vertexColors:true,side:2})));
+  sea=new T3.Mesh(new T3.RingGeometry(VR+150,820,64),new T3.MeshBasicMaterial({color:0xff7a3a,transparent:true,opacity:.3,depthWrite:false}));sea.rotation.x=-Math.PI/2;sea.position.set(cx,4,cy);vg.add(sea);
+  const ball=new T3.IcosahedronGeometry(1,0);
+  gems=inst(new T3.OctahedronGeometry(8),0xb44cff,40);glowers=inst(ball,0xc060ff,600,{transparent:true,opacity:.55,depthWrite:false});
+  lava=inst(ball,0xff5a14,200);specks=inst(ball,0x555050,1200,{transparent:true,opacity:.6,depthWrite:false});people=inst(new T3.BoxGeometry(5,11,5),0xffffff,70);
+  flash=inst(ball,0xffe9b0,60)}
+function volDraw(){
+  if(!world||online)return;if(!vg||vg.parent!=world)volBuild();const[cx,cy]=vc(),T=tick/90;
+  for(const m of[gems,glowers,lava,specks,people,flash])m.count=0;
+  sea.visible=V.phase=='boil'||V.phase=='ash';
+  if(sea.visible)for(let i=0;i<90;i++){const a=i*2.4,r=VR+180+(i*97)%220,f=(T+i*.13)%1;set(specks,cx+Math.cos(a)*r,f*50,cy+Math.sin(a)*r,3+f*7)}
+  V.crystals.forEach(([x,y])=>set(gems,x,hAt(x,y)+12,y,1,2));
+  for(const u of U)if(u.cry&&glowers.count<600)set(glowers,u.x,hAt(u.x,u.y)+9,u.y,11,15);
+  if(V.phase=='ash'){const t=T-75;for(const r of V.rocks){const f=Math.min(1,t/4+r.o*.3),x=cx+Math.cos(r.a)*r.r*f,z=cy+Math.sin(r.a)*r.r*f;set(lava,x,f<1?220+Math.sin(f*3.14)*r.h:hAt(x,z)+3,z,9,f<1?20:2)}
+    for(let i=0;i<900;i++){const a=i*2.4,f=(i*.618+t*.05)%1,r=40+f*700;set(specks,cx+Math.cos(a)*r,240+(i*53%300)-f*100,cy+Math.sin(a)*r,8+f*22)}}
+  else if(V.phase!='clear')for(let i=0;i<25;i++){const f=(T*.15+i/25)%1;set(specks,cx+f*120,40+f*380,cy+Math.sin(i*9)*40,10+f*35)}
+  for(const c of civ){set(people,c.x,hAt(c.x,c.y)+6,c.y);if(c.cop)set(people,c.cop.x,hAt(c.cop.x,c.cop.y)+7,c.cop.y,1.3)}
+  for(const p of planes){const t=tick-p.t0;
+    p.m.forEach((m,i)=>{if(!m.parent)scene.add(m);const x=p.x+(t-(p.kind=='nuke'?220:250))*5-i*70;m.position.set(x,p.kind=='nuke'?420:150+Math.abs(x-p.x)*.2,p.y+(i?(i==1?70:-70):0));m.rotation.x=Math.sin(t/60+i)*.12});
+    if(p.kind=='nuke'){if(t>220&&t<360)set(flash,p.x,420*(1-((t-220)/140)**2),p.y,9,22);
+      if(t>=360){const f=(t-360)/440;if(f<.2)set(flash,p.x,60,p.y,380*f*5);for(let i=0;i<14;i++)set(lava,p.x+Math.cos(i)*40*(1-f),i*22*Math.min(1,f*3),p.y+Math.sin(i)*40*(1-f),45*(1-f*.6));
+        for(let i=0;i<40;i++){const a=i*2.4,r=40+(i%5)*30;set(specks,p.x+Math.cos(a)*r*(1+f),300*Math.min(1,f*3)+(i%4)*25,p.y+Math.sin(a)*r*(1+f),55)}}}
+    if(p.kind=='plague')for(let i=0;i<60;i++){const a=i*2.4+T,r=(i*37)%260;set(glowers,p.x+Math.cos(a)*r,25,p.y+Math.sin(a)*r,14)}}
+  for(const m of[gems,glowers,lava,specks,people,flash])m.instanceMatrix.needsUpdate=true}
+// buttons
+const TECH=[['sci','Scientists',1500,'Opens nuclear and virus study'],['atom','Atomic bomb research',5000,'Nuke reloads twice as fast','sci'],['virus','Virus lab',6000,'Adds a plague button','sci'],['city','Modern cities',4000,'Your world becomes modern','sci'],['planes','Airplanes and air force',2500,'Needed for bombers'],['bomber','Air bombers',3500,'Airstrikes reload twice as fast','planes'],['police','Police',800,'Chase and arrest criminals'],['carp','Carpenters',1000,'Rebuild burnt places'],['army','The army',2000,'300 trained soldiers join now'],['navy','The navy',2000,'Your ships repair at sea']];
+function research(){const p=$('set');p.hidden=false;p.innerHTML='<b>Crystal research</b>';
+  const add=(t,fn,off)=>{const b=document.createElement(fn?'button':'div');b.textContent=t;if(fn){b.disabled=off;b.onclick=fn}p.append(b)};
+  add('You have $'+Math.floor(money[0])+' and '+V.bank+' crystals delivered');
+  for(const[k,name,cost,what,need]of TECH)add(has(k)?name+' (owned)':name+' $'+cost+': '+what,()=>{money[0]-=cost;V.got[k]=1;if(k=='army')for(let i=0;i<3;i++)buy(0,0,100,i);if(k=='city'){remaking=true;setTheme(true);paintLand();remaking=false}controls();research()},has(k)||money[0]<cost||need&&!has(need));
+  add('Close',()=>p.hidden=true)}
+const controls0=controls;controls=function(){controls0();if(spec)return;
+  const btn=(t,fn)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;$('ctl').prepend(b)};
+  const air=(kind,label)=>btn(label,()=>{if(V.cd[kind]>tick)return say('Ready in '+Math.ceil((V.cd[kind]-tick)/90)+' seconds');airAim=kind;say('Click the map to pick a target')});
+  if(!online){if(V.bank){btn('Crystal research',research)}
+    btn('Bring crystals home',()=>{const a=U.filter(u=>!u.t&&u.cry),h=sites.find(q=>q.own==0&&q.type=='castle');if(!a.length||!h)return say('No one is carrying crystals');order(a,h.x,h.y)});
+    btn('Go into volcano',()=>{if(!V.open)return say('The path is not open yet');const a=chosen().filter(u=>isle[idx(u.x,u.y)]==isle[idx(...vc())]);if(!a.length)return say('Ship your chosen troops to the volcano island first');order(a,W/2|0,H/2|0)});
+    if(has('virus'))air('plague','Release virus');
+    if(NAME[0].startsWith('France')){air('nuke','Nuke (B-2)');air('air','Airstrike (A-10)')}}};
+addEventListener('pointerdown',e=>{if(!airAim||e.target.closest('#ctl')||!$('menu').hidden)return;if(!e.target.closest('#view'))return;e.stopImmediatePropagation();e.preventDefault();const p=pos(e);launchAir(airAim,p.x,p.y);airAim=''},true);
+const extras0=extras;extras=function(){extras0();volTick()};
+const finish0=finish3;finish3=function(){volDraw();finish0()};
+const marks0=marksX;marksX=function(){marks0();if(demo||online||!gl||!$('menu').hidden)return;g.font='13px serif';
+  const label=(t,x,y,z,c)=>{const q=project(x,y,z);if(!q.front)return;g.strokeText(t,q.sx,q.sy);g.fillStyle=c;g.fillText(t,q.sx,q.sy)};
+  for(const c of civ)if(c.crime)label(c.crime,c.x,c.y,22,'#ff8a7a');
+  const[x,y]=vc(),s=tick/90;label(V.open?'Volcano: path open on the west side':s<45?'Volcano wakes in '+Math.ceil(45-s):s<75?'Eruption in '+Math.ceil(75-s):s<95?'Erupting':'Path opens in '+Math.ceil(125-s),x,y,120,'#ffd9a0')};
+reset();
+if(demo&&!peer)menuMap();
 </script>
 </body></html>
